@@ -461,7 +461,10 @@ static NSArray<NSString *> *inodeScanStoreDirectories(NSMutableString *log, FDSc
         close(fd);
         unlink(probe.fileSystemRepresentation);
     }
-    const uint64_t margin = 262144, fallbackTop = 40000000, afterHit = 262144;
+    // ponytail: iOS 27.3 can put the store much further below the probe inode than earlier builds did
+    // (the old 262144/20s pair timed out before reaching it on some devices). Widen both; raise again
+    // if E01b still shows up, or switch back to FD_VERBOSE's "n=outcome,dirs,seconds" log to tune exactly.
+    const uint64_t margin = 2097152, fallbackTop = 40000000, afterHit = 262144;
     uint64_t start = top ? top + margin : fallbackTop;
     NSMutableOrderedSet *dirs = [NSMutableOrderedSet orderedSet];
     char path[PATH_MAX];
@@ -469,7 +472,7 @@ static NSArray<NSString *> *inodeScanStoreDirectories(NSMutableString *log, FDSc
     uint64_t inode = start, stopAt = 16;
     *outcome = FDScanExhausted;
     for (; inode >= stopAt; --inode) {
-        if ((inode & 4095) == 0 && NSProcessInfo.processInfo.systemUptime - began > 20.0) {
+        if ((inode & 4095) == 0 && NSProcessInfo.processInfo.systemUptime - began > 45.0) {
             *outcome = dirs.count ? FDScanFound : FDScanTimedOut;
             break;
         }

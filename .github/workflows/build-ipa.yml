@@ -1,0 +1,41 @@
+name: Build unsigned IPA
+
+# ponytail: macOS runner builds the unsigned .ipa so no local Mac/Xcode is needed; sign the
+# downloaded artifact yourself with Sideloadly/AltStore as README.md already describes.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ForceDuoApp
+        run: xcodegen generate
+
+      - name: Build unsigned .app
+        working-directory: ForceDuoApp
+        run: |
+          xcodebuild -project ForceDuo.xcodeproj -scheme ForceDuo -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            clean build
+
+      - name: Package IPA
+        working-directory: ForceDuoApp
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ForceDuo.app Payload/
+          zip -r ForceDuo-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ForceDuo-unsigned-ipa
+          path: ForceDuoApp/ForceDuo-unsigned.ipa
